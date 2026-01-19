@@ -111,51 +111,65 @@ DSLWorkflowSeparators::unwf = "Unknown workflow `1`.";
 
 Options[DSLWorkflowSeparators] = {"Language" -> All, "Workflow" -> All};
 
-DSLWorkflowSeparators[opts : OptionsPattern[]] := DSLWorkflowSeparators[OptionValue[DSLWorkflowSeparators, "Language"], OptionValue[DSLWorkflowSeparators, "Workflow"]];
+(* 1. Options Handling *)
+DSLWorkflowSeparators[opts : OptionsPattern[]] :=
+  DSLWorkflowSeparators[OptionValue[DSLWorkflowSeparators, "Language"], OptionValue[DSLWorkflowSeparators, "Workflow"]];
 
-DSLWorkflowSeparators[langArg_ : All, workflowArg_ : All] :=
-  Block[{lang = langArg, workflow = workflowArg, aExamples, res, t},
-   
-   aExamples = GetDSLWorkflowSeparators[];
-   
-   If[TrueQ[lang === Automatic], lang = "WL"];
+(* 2. Automatic Handling *)
+DSLWorkflowSeparators[Automatic, workflow_ : All] := DSLWorkflowSeparators["WL", workflow];
 
-   If[! (StringQ[lang] || TrueQ[lang === All]),
-     Message[DSLWorkflowSeparators::unlang, "\"" <> StringRiffle[Keys[aExamples], "\", \""] <> "\""];
-     Return[$Failed]
-   ];
-   
-   If[StringQ[lang] && !KeyExistsQ[aExamples, lang],
-     Message[DSLWorkflowSeparators::unlang, "\"" <> lang <> "\""];
-     Return[None]
-   ];
+(* 3. {All, All} *)
+DSLWorkflowSeparators[All] := DSLWorkflowSeparators[All, All];
+DSLWorkflowSeparators[All, All] := GetDSLWorkflowSeparators[];
 
-   If[! (StringQ[workflow] || TrueQ[workflow === All]),
-     Message[DSLWorkflowSeparators::nwf];
-     Return[$Failed]
-   ];
-   
-   res =
-    Switch[
-     {lang, workflow},
-     
-     {All, All}, aExamples,
-     
-     {_String, All}, Lookup[aExamples, lang, None],
-     
-     {All, _String}, 
-     Association @@ KeyValueMap[#1 -> Lookup[#2, workflow, None] &, aExamples],
-     
-     {_String, _String},
-     t = Lookup[aExamples, lang, None];
-     If[AssociationQ[t], Lookup[t, workflow, None]],
-     
-     _, aExamples
+DSLWorkflowSeparators[] := DSLWorkflowSeparators[All, All];
+
+(* 4. {String, All} *)
+DSLWorkflowSeparators[lang_String] := DSLWorkflowSeparators[lang, All];
+
+DSLWorkflowSeparators[lang_String, All] :=
+  Module[{aExamples = GetDSLWorkflowSeparators[]},
+    If[KeyExistsQ[aExamples, lang],
+      aExamples[lang],
+      Message[DSLWorkflowSeparators::unlang, "\"" <> lang <> "\""];
+      None
+    ]
+  ];
+
+(* 5. {All, String} *)
+DSLWorkflowSeparators[All, workflow_String] :=
+  Module[{aExamples = GetDSLWorkflowSeparators[]},
+    Association @@ KeyValueMap[#1 -> Lookup[#2, workflow, None] &, aExamples]
+  ];
+
+(* 6. {String, String} *)
+DSLWorkflowSeparators[lang_String, workflow_String] :=
+  Module[{aExamples = GetDSLWorkflowSeparators[], t, res},
+
+    If[!KeyExistsQ[aExamples, lang],
+      Message[DSLWorkflowSeparators::unlang, "\"" <> lang <> "\""];
+      Return[None]
     ];
-   
-   If[TrueQ[res === None], Message[DSLWorkflowSeparators::unwf, workflow]];
-   res
-];
+
+    t = aExamples[lang];
+
+    If[AssociationQ[t],
+      res = Lookup[t, workflow, None];
+      If[res === None, Message[DSLWorkflowSeparators::unwf, workflow]];
+      res,
+      None
+    ]
+  ];
+
+(* 7. Error Handling *)
+DSLWorkflowSeparators[lang : Except[_String | All | Automatic], ___] :=
+  Module[{aExamples = GetDSLWorkflowSeparators[]},
+    Message[DSLWorkflowSeparators::unlang, "\"" <> StringRiffle[Keys[aExamples], "\", \""] <> "\""];
+    $Failed
+  ];
+
+DSLWorkflowSeparators[_, workflow : Except[_String | All]] :=
+  (Message[DSLWorkflowSeparators::nwf]; $Failed);
 
 End[];
 EndPackage[];
